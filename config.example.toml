@@ -1,0 +1,61 @@
+name = "triumvirato"          # nome del modello esposto dalle API
+max_tokens = 4096             # se il client non lo indica
+review_max_tokens = 2048
+vote_max_tokens = 2048        # ampio: i modelli "thinking" ragionano prima del voto
+unload_after_request = true   # libera la memoria tra una richiesta e l'altra
+save_traces = true            # logs/<id>.json: ogni passo (contiene i prompt!)
+tie_break = ["A", "B", "C"]   # in caso di parità vince il primo: metti il più forte
+
+# L'ordine delle sezioni definisce A, B, C.
+[[model]]
+name = "A"
+command = ["llama-server", "-m", "/percorso/modello-a.gguf", "--port", "8801"]
+base_url = "http://127.0.0.1:8801"
+api = "openai"                # oppure "anthropic"
+health_path = "/health"
+
+[[model]]
+name = "B"
+command = ["altro-server", "--model", "/percorso/b", "--port", "8802"]
+base_url = "http://127.0.0.1:8802"
+health_path = "/v1/models"
+model = "nome-atteso-dal-server"
+# extra_body = { chat_template_kwargs = { enable_thinking = true } }
+
+[[model]]
+name = "C"
+mode = "cli"                  # esecuzione diretta, ricarica il modello a ogni passo
+command = ["terzo-programma", "--prompt-file", "{prompt_file}"]
+# senza {prompt_file} il prompt arriva su stdin; stdout deve contenere solo la risposta
+
+# Voto: nessuno vota se stesso.
+# "scores" (default): voto da 1 a 5 a ogni risposta altrui, vince la media più alta.
+# "peers": ognuno sceglie la migliore tra le altre due.
+[judge]
+type = "scores"
+
+# Un quarto LLM piccolo come giudice (stesse chiavi di [[model]]):
+# type = "llm"
+# command = ["llama-server", "-m", "/percorso/giudice.gguf", "--port", "8804"]
+# base_url = "http://127.0.0.1:8804"
+
+# Un decision model con API tipo Jev. Se l'URL è remoto, richiesta e risposte escono dalla macchina.
+# type = "systemone"
+# url = "https://api.typesafe.ai/v1/systemone"
+# model = "jev-latest"
+# api_key_env = "TYPESAFE_API_KEY"
+
+# Tool: togli i commenti per far lavorare i modelli su un progetto (richiede bwrap e git,
+# e che i server supportino il tool calling; con llama-server serve --jinja).
+# [tools]
+# project = "/percorso/del/progetto"
+# apply = false            # true: applica il diff vincente al progetto
+# timeout = 600            # secondi per comando
+# max_rounds = 20          # chiamate a tool per passo
+# max_output = 8000        # caratteri di output restituiti al modello
+# work_dir = "/var/tmp"    # dove stanno le copie di lavoro
+# ignore = [".git", "target", "node_modules"]   # non copiati
+# ro_binds = [["~/.cargo/registry", "/tmp/cargo/registry"]]   # dipendenze per build offline
+# Con rustup, invece del Rust di sistema:
+# ro_binds = [["~/.rustup", "/rustup"], ["~/.cargo/bin", "/cargo-bin"]]
+# env = { RUSTUP_HOME = "/rustup", PATH = "/cargo-bin:/usr/bin:/bin" }

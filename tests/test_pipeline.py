@@ -1,0 +1,123 @@
+import json
+import os
+import socket
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+from triumvirato.server import App, make_handler
+
+FAKE = os.path.join(os.path.dirname(__file__), "fake_backend.py")
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class PipelineTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        lock = os.path.join(self.tmp.name, "lock")
+        models = []
+        for name, api in (("A", "openai"), ("B", "anthropic"), ("C", "openai")):
+            port = free_port()
+            models.append({"name": name, "api": api, "startup_timeout": 20,
+                           "base_url": f"http://127.0.0.1:{port}",
+                           "command": [sys.executable, FAKE, name, str(port), lock]})
+        self.lock = lock
+        self.app = App({"model": models, "log_dir": self.tmp.name})
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app))
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        self.app.pool.unload()
+        self.tmp.cleanup()
+
+    def post(self, path, **extra):
+        body = {"model": "triumvirato", "max_tokens": 100,
+                "messages": [{"role": "user", "content": "ciao"}], **extra}
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{self.srv.server_port}{path}", json.dumps(body).encode(),
+            {"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return r.read().decode()
+
+    def trace(self):
+        name = next(f for f in os.listdir(self.tmp.name) if f.endswith(".json"))
+        with open(os.path.join(self.tmp.name, name)) as f:
+            return json.load(f)["trace"]
+
+    def test_openai_sequence(self):
+        r = json.loads(self.post("/v1/chat/completions"))
+        self.assertEqual(r["choices"][0]["message"]["content"], "risposta-B migliorata")
+        steps = [f"{t['model']} {t['step']}" for t in self.trace() if "output" in t]
+        self.assertEqual(steps[:13], [
+            "A genera", "B genera", "B verifica A", "C genera", "C verifica A",
+            "C verifica B", "C migliora", "A verifica B", "A verifica C", "A migliora",
+            "B verifica C", "B migliora", "C migliora"])
+        self.assertEqual(sorted(steps[13:]), ["A vota B", "A vota C", "B vota A",
+                                               "B vota C", "C vota A", "C vota B"])
+        self.assertTrue(steps[13].startswith("C vota"))  # già caricato: nessuno scambio
+        self.assertFalse(os.path.exists(self.lock))
+
+    def test_every_model_gets_both_critiques(self):
+        prompts = {}
+        for i, b in enumerate(self.app.backends):
+            def chat(system, messages, *a, _chat=b.chat, _i=i):
+                prompts.setdefault(_i, []).append(messages[-1]["content"])
+                return _chat(system, messages, *a)
+            b.chat = chat
+        self.post("/v1/chat/completions")
+        for i, others in enumerate(("BC", "AC", "AB")):
+            last = [p for p in prompts[i] if "Migliora la tua risposta" in p][-1]
+            for o in others:
+                self.assertIn(f"critica-{o}", last)
+
+    def test_scores(self):
+        self.post("/v1/chat/completions")
+        votes = next(t["votes"] for t in self.trace() if t.get("step") == "punteggi")
+        self.assertEqual(votes, {"A": [3, 3], "B": [5, 5], "C": [3, 3]})
+
+    def test_peers_voting(self):
+        self.app.cfg["judge"] = {"type": "peers"}
+        r = json.loads(self.post("/v1/chat/completions"))
+        self.assertEqual(r["choices"][0]["message"]["content"], "risposta-B migliorata")
+
+    def test_anthropic_stream(self):
+        out = self.post("/v1/messages", stream=True)
+        self.assertIn("event: message_start", out)
+        self.assertIn("risposta-B migliorata", out)
+        self.assertIn("event: message_stop", out)
+
+    def test_openai_stream(self):
+        out = self.post("/v1/chat/completions", stream=True)
+        self.assertIn("risposta-B migliorata", out)
+        self.assertTrue(out.rstrip().endswith("data: [DONE]"))
+
+    def test_one_model_broken(self):
+        self.app.backends[1].command = ["/bin/false"]
+        r = json.loads(self.post("/v1/messages"))
+        self.assertIn(r["content"][0]["text"], ("risposta-A migliorata", "risposta-C migliorata"))
+
+    def test_cli_backend(self):
+        b = self.app.backends[2]
+        b.mode, b.command = "cli", [sys.executable, "-c", "print('VOTO: 1')"]
+        self.post("/v1/chat/completions")
+        self.assertIn("C genera", [f"{t['model']} {t['step']}"
+                                   for t in self.trace() if "output" in t])
+
+    def test_tools_rejected(self):
+        with self.assertRaises(urllib.error.HTTPError) as e:
+            self.post("/v1/messages", tools=[{"name": "x"}])
+        self.assertEqual(e.exception.code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()
