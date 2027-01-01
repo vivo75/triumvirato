@@ -47,7 +47,8 @@ Le risposte altrui sono anonime.
 ## Voto
 
 Ogni modello valuta ognuna delle tre risposte, **compresa la propria**, una per chiamata:
-dice se è corretta e dà un voto da 1 a 5 per criterio.
+dice se è corretta e dà un voto da 1 a 20 per criterio
+(`[judge] scale`). Il prompt descrive le fasce di\nvoto e chiede di nominare il difetto dietro ogni punto tolto; nel registro `uniform` segnala\nle schede con lo stesso voto a tutti i criteri.
 
 - Codice: concisione, leggibilità (commenti compresi), coerenza, best practices.
 - Testo: completezza, chiarezza.
@@ -58,9 +59,19 @@ Il punteggio va da 0 a 1, a pesi uguali. Una scheda a cui manca una voce non con
 - Duelli: il margine è la mediana, tra i giudici, della differenza tra i due punteggi.
   La differenza annulla la severità del giudice, la mediana limita l'auto-voto.
 - Vince chi non è battuto, fissando i duelli dal margine più ampio; quello che
-  chiuderebbe un ciclo viene scartato. In caso di parità decide `tie_break`.
+  chiuderebbe un ciclo viene scartato. Un duello con margine sotto `tie_margin` (0,02) è pari. In caso di parità decide il giudice esterno, se ha\n  valutato tutte le risposte, altrimenti `tie_break`.
 
 Con `[judge] type = "peers"` ognuno sceglie invece la migliore tra le altre due.
+
+I prompt rivolti ai modelli sono in inglese; motivazioni e risposta finale seguono la lingua
+della richiesta.
+
+### Giudice esterno
+
+Ogni `[[extra_judge]]` è un comando (prompt su stdin, scheda su stdout) che vota insieme ai
+tre, con le stesse regole. `contrib/opencode-judge.sh` usa `opencode` con tutti i permessi
+negati, dentro `bwrap`. Richiesta e risposte vengono inviate a un servizio remoto. Se non è
+disponibile, il voto procede con i tre modelli.
 
 ### Registro
 

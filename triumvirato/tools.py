@@ -8,19 +8,20 @@ import tempfile
 
 SPECS = [
     {"name": "shell",
-     "description": "Esegue un comando bash nella cartella del progetto (sandbox senza rete).",
+     "description": "Run a bash command in the project folder (sandbox, no network).",
      "parameters": {"type": "object", "required": ["command"],
                     "properties": {"command": {"type": "string"}}}},
     {"name": "write_file",
-     "description": "Crea o sovrascrive un file del progetto con il contenuto dato.",
+     "description": "Create or overwrite a project file with the given content.",
      "parameters": {"type": "object", "required": ["path", "content"],
                     "properties": {"path": {"type": "string"}, "content": {"type": "string"}}}},
 ]
 
-NOTE = """Lavori su una copia del progetto, nella cartella corrente. Hai i tool shell e
-write_file, in una sandbox senza rete. Ispeziona i file, fai le modifiche richieste e
-verificale con i comandi adatti. Nella risposta finale spiega cosa hai fatto e l'esito
-delle verifiche; il diff viene allegato automaticamente."""
+NOTE = """You are working on a copy of the project, in the current folder. You have the shell
+and write_file tools, in a sandbox without network access. Inspect the files, make the
+requested changes and verify them with suitable commands. Never claim a check you did not
+actually run. In your final answer, written in the language of the request, explain what
+you did and the result of the checks; the diff is attached automatically."""
 
 
 class ToolError(Exception):
@@ -31,7 +32,7 @@ def clip(text, limit):
     if len(text) <= limit:
         return text
     half = limit // 2
-    return f"{text[:half]}\n[... {len(text) - 2 * half} caratteri omessi ...]\n{text[-half:]}"
+    return f"{text[:half]}\n[... {len(text) - 2 * half} characters omitted ...]\n{text[-half:]}"
 
 
 def git_env():
@@ -72,7 +73,7 @@ class Sandbox:
         self.project = os.path.realpath(cfg["project"])
         if not os.path.isdir(self.project):
             raise ToolError(f"progetto inesistente: {self.project}")
-        self.ignore = cfg.get("ignore", [".git", "target", "node_modules"])
+        self.ignore = cfg.get("ignore", [".git", "target", "node_modules", "__pycache__"])
         self.root = tempfile.mkdtemp(prefix="triumvirato-", dir=cfg.get("work_dir", "/var/tmp"))
         self.git_dir = os.path.join(self.root, "git")   # mai visibile dalla sandbox
         self.count = 0
@@ -145,13 +146,13 @@ class Sandbox:
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
-                status = f"interrotto dopo {timeout}s"
+                status = f"stopped after {timeout}s"
             limit = self.cfg.get("max_output", 8000)
             size = out.seek(0, os.SEEK_END)
             out.seek(0)
             data = out.read(limit)
             if size > limit:
-                data = data[:limit // 2] + b"\n[... omesso ...]\n"
+                data = data[:limit // 2] + b"\n[... omitted ...]\n"
                 out.seek(size - limit // 2)
                 data += out.read()
         return f"{data.decode(errors='replace')}\n[{status}]"
@@ -164,9 +165,9 @@ class Sandbox:
                 # Scrive dentro la sandbox: un link simbolico non può portare fuori.
                 return self.run(ws, ["bash", "-c", 'mkdir -p -- "$(dirname -- "$1")" && cat > "$1"',
                                      "write_file", args["path"]], args["content"].encode())
-            return f"tool sconosciuto: {name}"
+            return f"unknown tool: {name}"
         except (KeyError, TypeError, AttributeError, ValueError, OSError) as e:
-            return f"argomenti non validi: {e!r}"
+            return f"invalid arguments: {e!r}"
 
     def close(self):
         try:

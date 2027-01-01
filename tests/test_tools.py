@@ -61,7 +61,7 @@ class SandboxTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.ws, "sub", ".git")))
 
     def test_bad_arguments(self):
-        self.assertIn("non validi", self.box.call(self.ws, "shell", None))
+        self.assertIn("invalid arguments", self.box.call(self.ws, "shell", None))
 
 
 @unittest.skipUnless(shutil.which("bwrap") and shutil.which("git"), "servono bwrap e git")
@@ -99,6 +99,7 @@ class ToolPipelineTest(PipelineTest):
     test_cli_backend = test_anthropic_stream = test_openai_stream = None
     test_peers_voting = test_one_model_broken = test_tools_rejected = None
     test_scores = test_every_model_gets_both_critiques = test_phase_body = None
+    test_extra_judge = None
 
 
 del PipelineTest

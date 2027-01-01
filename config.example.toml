@@ -39,6 +39,8 @@ command = ["terzo-programma", "--prompt-file", "{prompt_file}"]
 [judge]
 type = "scores"
 criteria = "auto"   # "code", "text" o "auto": code con [tools] o con blocchi ``` nelle risposte
+# scale = 20         # voto massimo per criterio
+# tie_margin = 0.02  # duello pari sotto questo margine
 
 # Un quarto LLM piccolo come giudice (stesse chiavi di [[model]]):
 # type = "llm"
@@ -51,6 +53,14 @@ criteria = "auto"   # "code", "text" o "auto": code con [tools] o con blocchi ``
 # model = "jev-latest"
 # api_key_env = "TYPESAFE_API_KEY"
 
+# Giudici esterni: votano con i tre (solo con [judge] type = "scores"), senza toccare
+# la GPU. Se non rispondono, il voto procede senza. ATTENZIONE: richiesta e risposte
+# escono dalla macchina.
+# [[extra_judge]]
+# name = "deepseek"
+# command = ["/percorso/triumvirato/contrib/opencode-judge.sh"]   # opzionale: modello
+# request_timeout = 600
+
 # Tool: togli i commenti per far lavorare i modelli su un progetto (richiede bwrap e git,
 # e che i server supportino il tool calling; con llama-server serve --jinja).
 # [tools]
@@ -60,7 +70,7 @@ criteria = "auto"   # "code", "text" o "auto": code con [tools] o con blocchi ``
 # max_rounds = 20          # chiamate a tool per passo
 # max_output = 8000        # caratteri di output restituiti al modello
 # work_dir = "/var/tmp"    # dove stanno le copie di lavoro
-# ignore = [".git", "target", "node_modules"]   # non copiati
+# ignore = [".git", "target", "node_modules", "__pycache__"]   # non copiati
 # ro_binds = [["~/.cargo/registry", "/tmp/cargo/registry"]]   # dipendenze per build offline
 # Con rustup, invece del Rust di sistema:
 # ro_binds = [["~/.rustup", "/rustup"], ["~/.cargo/bin", "/cargo-bin"]]

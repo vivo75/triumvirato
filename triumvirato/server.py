@@ -75,9 +75,19 @@ class App:
         judge = cfg.get("judge", {})
         if judge.get("criteria", "auto") not in ("auto", "code", "text"):
             raise SystemExit('[judge] criteria deve essere "auto", "code" o "text"')
+        scale = judge.get("scale", 20)
+        if not isinstance(scale, int) or scale < 2:
+            raise SystemExit("[judge] scale deve essere un intero, almeno 2")
         if judge.get("type") == "llm":
             judge["index"] = len(self.backends)
             self.backends.append(Backend({"name": "giudice", **judge}, log_dir))
+        # Giudici esterni: votano soltanto e non occupano la memoria dei tre.
+        self.extra = []
+        for m in cfg.get("extra_judge", []):
+            if m.get("name") in [b.name for b in self.backends]:
+                raise SystemExit(f"[[extra_judge]]: nome duplicato: {m.get('name')}")
+            self.extra.append(len(self.backends))
+            self.backends.append(Backend({"mode": "cli", **m}, log_dir))
         self.pool = Pool()
         self.lock = threading.Lock()   # una richiesta alla volta: la memoria è una sola
         self.name = cfg.get("name", "triumvirato")
@@ -89,7 +99,7 @@ class App:
                 return ""
             sandbox = Sandbox(self.cfg["tools"]) if "tools" in self.cfg else None
             run = Run(self.backends, self.pool, self.cfg, system, messages, max_tokens,
-                      temperature, sandbox)
+                      temperature, sandbox, self.extra)
             try:
                 return run.execute()
             finally:
@@ -283,6 +293,8 @@ def main():
     finally:
         SHUTDOWN.set()
         app.pool.unload()
+        for i in app.extra:
+            app.backends[i].stop()
 
 
 if __name__ == "__main__":

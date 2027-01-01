@@ -11,15 +11,27 @@ def ballots(table, wrong=()):
 
 class ParseTest(unittest.TestCase):
     def test_code_ballot(self):
-        text = ("analisi...\n**CORRETTA:** sì\nCONCISIONE: 5\nLEGGIBILITÀ: 3\n"
-                "COERENZA: **4**\nPRATICHE: 4")
+        text = ("analisi...\nREADABILITY: 2 commenti ridondanti\n**CORRECT:** yes\n"
+                "CONCISENESS: 20\nREADABILITY: 1\nCONSISTENCY: **15**\nPRACTICES: 6/20")
         ballot = parse("code", text)
         self.assertTrue(ballot["correct"])
-        self.assertEqual(ballot["score"], 0.75)
+        self.assertFalse(ballot["uniform"])
+        self.assertAlmostEqual(ballot["score"], (19 + 0 + 14 + 5) / 19 / 4)
 
-    def test_incomplete_or_fractional(self):
-        self.assertIsNone(parse("text", "CORRETTA: no\nCHIAREZZA: 4"))
-        self.assertIsNone(parse("text", "CORRETTA: sì\nCOMPLETEZZA: 4.5\nCHIAREZZA: 4"))
+    def test_incomplete_fractional_or_out_of_range(self):
+        self.assertIsNone(parse("text", "CORRECT: no\nCLARITY: 14"))
+        for bad in ("15.5", "21", "100", "0"):
+            self.assertIsNone(parse("text", f"CORRECT: yes\nCOMPLETENESS: {bad}\nCLARITY: 14"))
+
+    def test_scale(self):
+        text = "CORRECT: yes\nCOMPLETENESS: 100\nCLARITY: 100"
+        self.assertEqual(parse("text", text, 100)["score"], 1)
+        self.assertIn("- 18-20:", prompt_for("text", "r", "a"))
+        self.assertIn("- 90-100:", prompt_for("text", "r", "a", 100))
+
+    def test_translated_labels(self):
+        text = "CORRECT: yes\nCONCISENZA: 19\nLEGGIBILITÀ: 18\nCOERENZA: 17\nPRATICHE: 16"
+        self.assertEqual(list(parse("code", text)["marks"].values()), [19, 18, 17, 16])
 
     def test_echoed_template_is_not_a_ballot(self):
         self.assertIsNone(parse("code", prompt_for("code", "r", "a")))
@@ -48,6 +60,11 @@ class TallyTest(unittest.TestCase):
         result = tally("ABC", table)
         self.assertEqual(result["winner"], "A")
         self.assertEqual(result["discarded"], [("C", "A")])
+
+    def test_small_margin_is_a_tie(self):
+        table = ballots({j: {"A": .80, "B": .85} for j in "xyz"})
+        self.assertEqual(tally("AB", table)["winner"], "B")
+        self.assertEqual(tally("AB", table, tie=.1)["winner"], "A")
 
     def test_wrong_answers(self):
         table = {j: {"A": 1.0, "B": .5} for j in "xyz"}

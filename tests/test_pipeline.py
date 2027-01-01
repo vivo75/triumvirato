@@ -77,7 +77,7 @@ class PipelineTest(unittest.TestCase):
             b.chat = chat
         self.post("/v1/chat/completions")
         for i, others in enumerate(("BC", "AC", "AB")):
-            last = [p for p in prompts[i] if "Migliora la tua risposta" in p][-1]
+            last = [p for p in prompts[i] if "Improve your answer" in p][-1]
             for o in others:
                 self.assertIn(f"critica-{o}", last)
 
@@ -88,9 +88,47 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual((entry["winner"], entry["criteria"]), ("B", "text"))
         self.assertEqual(len(entry["ballots"]), 9)
         self.assertEqual(sum(b["self"] for b in entry["ballots"]), 3)
-        self.assertEqual({b["candidate"]: b["score"] for b in entry["ballots"]},
-                         {"A": 0.5, "B": 1.0, "C": 0.5})
+        self.assertEqual({b["candidate"]: round(b["score"], 2) for b in entry["ballots"]},
+                         {"A": 0.37, "B": 1.0, "C": 0.37})
         self.assertIsNone(entry["human_choice"])
+
+    def test_extra_judge(self):
+        mark = "print('CORRECT: yes\\nCOMPLETENESS: 4\\nCLARITY: 4')"
+        app = App({"model": [{"name": n} for n in "ABC"], "log_dir": self.tmp.name,
+                   "extra_judge": [{"name": "esterno", "command": [sys.executable, "-c", mark]},
+                                   {"name": "assente", "command": ["/nonesiste"]}]})
+        app.backends[:3] = self.app.backends
+        self.app.backends, self.app.extra = app.backends, app.extra
+        self.post("/v1/chat/completions")
+        with open(os.path.join(self.tmp.name, "votes.jsonl")) as f:
+            [entry] = [json.loads(line) for line in f]
+        external = [b for b in entry["ballots"] if b["external"]]
+        self.assertEqual([(b["judge"], b["valid"]) for b in external],
+                         [("esterno", True)] * 3 + [("assente", False)] * 3)
+        self.assertEqual(entry["winner"], "B")
+
+    def test_extra_judge_breaks_ties(self):
+        # I tre modelli danno a tutti lo stesso voto; l'esterno preferisce C.
+        mark = ("import sys; n = 18 if 'risposta-C' in sys.stdin.read() else 16;"
+                "print(f'CORRECT: yes\\nCOMPLETENESS: {n}\\nCLARITY: {n}')")
+        app = App({"model": [{"name": n} for n in "ABC"], "log_dir": self.tmp.name,
+                   "extra_judge": [{"name": "esterno", "command": [sys.executable, "-c", mark]}]})
+        app.backends[:3] = self.app.backends
+        self.app.backends, self.app.extra = app.backends, app.extra
+        for b in self.app.backends[:3]:
+            original = b.chat
+
+            def chat(system, messages, *a, _chat=original, **kw):
+                if "CORRECT:" in messages[-1]["content"]:
+                    return "CORRECT: yes\nCOMPLETENESS: 14\nCLARITY: 14"
+                return _chat(system, messages, *a, **kw)
+            b.chat = chat
+        # Anche con i tool (test_tools) si votano i criteri "text".
+        self.app.cfg["judge"] = {"criteria": "text"}
+        self.post("/v1/chat/completions")
+        with open(os.path.join(self.tmp.name, "votes.jsonl")) as f:
+            [entry] = [json.loads(line) for line in f]
+        self.assertEqual((entry["preference"][0], entry["winner"]), ("C", "C"))
 
     def test_phase_body(self):
         sent = []
@@ -109,7 +147,7 @@ class PipelineTest(unittest.TestCase):
             self.post("/v1/chat/completions")
         finally:
             backends.http_json = original
-        budgets = ["CORRETTA:" in x["messages"][-1]["content"] for x in sent]
+        budgets = ["CORRECT:" in x["messages"][-1]["content"] for x in sent]
         self.assertEqual([x["budget"] for x in sent], [2 if v else 8 for v in budgets])
         self.assertEqual(sum(budgets), 9)
 
@@ -136,7 +174,7 @@ class PipelineTest(unittest.TestCase):
 
     def test_cli_backend(self):
         b = self.app.backends[2]
-        b.mode, b.command = "cli", [sys.executable, "-c", "print('VOTO: 1')"]
+        b.mode, b.command = "cli", [sys.executable, "-c", "print('VOTE: 1')"]
         self.post("/v1/chat/completions")
         self.assertIn("C genera", [f"{t['model']} {t['step']}"
                                    for t in self.trace() if "output" in t])

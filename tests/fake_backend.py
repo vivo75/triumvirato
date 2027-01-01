@@ -41,23 +41,23 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         prompt = prompt_of(body)
-        if '<risposta numero="' in prompt:
+        if '<answer number="' in prompt:
             # Tutti preferiscono la risposta di B, se è tra i candidati.
-            blocks = prompt.split('<risposta numero="')[1:]
+            blocks = prompt.split('<answer number="')[1:]
             n = next((b[0] for b in blocks if "risposta-B" in b), blocks[0][0])
-            text = f"VOTO: {n}"
-        elif "CORRETTA:" in prompt:
-            mark = 5 if "risposta-B" in prompt else 3
+            text = f"VOTE: {n}"
+        elif "CORRECT:" in prompt:
+            mark = 20 if "risposta-B" in prompt else 8
             labels = [line.split(":")[0] for line in prompt.splitlines()
-                      if line.endswith("<da 1 a 5>")]
-            text = "CORRETTA: sì\n" + "\n".join(f"{x}: {mark}" for x in labels)
-        elif "Devi verificare" in prompt:
+                      if line.endswith("<a number from 1 to 20>")]
+            text = "CORRECT: yes\n" + "\n".join(f"{x}: {mark}" for x in labels)
+        elif "You are checking" in prompt:
             text = f"critica-{name}"
-        elif "Migliora la tua risposta" in prompt:
+        elif "Improve your answer" in prompt:
             text = f"<think>x</think>risposta-{name} migliorata"
         else:
             text = f"risposta-{name}"
-        works = "Devi verificare" not in prompt_of(body)
+        works = "You are checking" not in prompt_of(body)
         done = any(m["role"] == "tool" or (isinstance(m["content"], list) and
                    any(c.get("type") == "tool_result" for c in m["content"]))
                    for m in body["messages"])

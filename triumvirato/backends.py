@@ -174,7 +174,7 @@ class Backend:
 
             def run(name, args):
                 if turn >= max_rounds:
-                    return "limite di tool raggiunto: rispondi ora senza usarne altri"
+                    return "tool limit reached: answer now without using any more"
                 return call(name, args)
 
             try:
@@ -199,7 +199,7 @@ class Backend:
                             result = run(u["function"]["name"],
                                          json.loads(u["function"]["arguments"]))
                         except ValueError as e:
-                            result = f"argomenti JSON non validi: {e}"
+                            result = f"invalid JSON arguments: {e}"
                         history.append({"role": "tool", "tool_call_id": u["id"], "content": result})
             except (KeyError, IndexError, TypeError, AttributeError) as e:
                 raise BackendError(f"{self.name}: risposta inattesa: {r}") from e
