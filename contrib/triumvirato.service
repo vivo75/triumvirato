@@ -1,0 +1,20 @@
+# Servizio utente: tre LLM dietro un solo endpoint, su tutte le interfacce, porta 8080
+#   systemctl --user enable --now "$HOME/repo/triumvirato/contrib/triumvirato.service"
+[Unit]
+Description=triumvirato (tre LLM dietro un solo endpoint)
+
+[Service]
+# Le tracce e il registro dei voti (logs/) sono relativi a questa cartella.
+WorkingDirectory=%h/repo/triumvirato
+ExecStart=/usr/bin/python3 -m triumvirato config.toml --host 0.0.0.0 --port 8080
+# Facoltativo: TRIUMVIRATO_API_KEY=...
+EnvironmentFile=-%h/.config/triumvirato.env
+Environment=PYTHONUNBUFFERED=1
+# SIGTERM solo al server, che scarica il modello; dopo il timeout muore tutto il gruppo.
+KillMode=mixed
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

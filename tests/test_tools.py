@@ -98,7 +98,7 @@ class ToolPipelineTest(PipelineTest):
     # Casi che non dipendono dai tool, o da backend CLI.
     test_cli_backend = test_anthropic_stream = test_openai_stream = None
     test_peers_voting = test_one_model_broken = test_tools_rejected = None
-    test_scores = test_every_model_gets_both_critiques = None
+    test_scores = test_every_model_gets_both_critiques = test_phase_body = None
 
 
 del PipelineTest

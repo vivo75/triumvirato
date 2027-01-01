@@ -73,6 +73,8 @@ class App:
                 raise SystemExit('con [tools] i tre modelli devono avere mode = "server"')
         self.backends = [Backend(m, log_dir) for m in models]
         judge = cfg.get("judge", {})
+        if judge.get("criteria", "auto") not in ("auto", "code", "text"):
+            raise SystemExit('[judge] criteria deve essere "auto", "code" o "text"')
         if judge.get("type") == "llm":
             judge["index"] = len(self.backends)
             self.backends.append(Backend({"name": "giudice", **judge}, log_dir))
@@ -98,6 +100,25 @@ class App:
                 if self.cfg.get("save_traces", True):
                     os.makedirs(self.log_dir, mode=0o700, exist_ok=True)
                     run.dump(os.path.join(self.log_dir, f"{rid}.json"))
+                if run.record and "winner" in run.record and self.cfg.get("save_votes", True):
+                    self.log_vote(rid, run)
+
+    def log_vote(self, rid, run):
+        """Una riga per richiesta in votes.jsonl, per affinare il voto in futuro."""
+        keys = ("max_tokens", "review_max_tokens", "vote_max_tokens", "tie_break")
+        entry = {
+            "id": rid, "date": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "models": [{"name": b.name, "command": b.command, "extra_body": b.extra_body,
+                        "phase_body": b.phase_body} for b in self.backends],
+            "config": {k: self.cfg[k] for k in keys if k in self.cfg},
+            "temperature": run.temperature,
+            **run.record,
+            "human_choice": None,   # da compilare a mano se la scelta non convince
+        }
+        os.makedirs(self.log_dir, mode=0o700, exist_ok=True)
+        path = os.path.join(self.log_dir, "votes.jsonl")
+        with open(path, "a", encoding="utf-8", errors="backslashreplace") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
 def make_handler(app):

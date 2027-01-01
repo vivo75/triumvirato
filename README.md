@@ -6,11 +6,29 @@ si migliorano e votano la risposta migliore. Solo libreria standard (Python ≥ 
     cp config.example.toml config.toml   # adattare comandi e porte
     python -m triumvirato config.toml    # http://127.0.0.1:8800
 
+Come servizio utente: `systemctl --user enable --now "$PWD/contrib/triumvirato.service"`
+(il file presume il progetto in `~/repo/triumvirato` e ascolta su tutte le interfacce, porta 8080).
+
 - OpenAI: `POST /v1/chat/completions` — Anthropic: `POST /v1/messages` — `GET /v1/models`
 - `TRIUMVIRATO_API_KEY` attiva l'autenticazione (necessaria se si usa `--host` non locale).
 - Test: `python -m unittest discover -s tests`
 
 ## Sequenza
+
+```mermaid
+flowchart TD
+    R(["Richiesta"]) --> G1["A genera"]
+    G1 --> G2["B genera"] --> V1["B verifica A"]
+    V1 --> G3["C genera"] --> V2["C verifica A e B"] --> M1["C migliora"]
+    M1 --> V3["A verifica B e C"] --> M2["A migliora"]
+    M2 --> V4["B verifica C"] --> M3["B migliora"]
+    M3 --> M4["C migliora con le critiche di A e B"]
+    M4 --> S["Voto: A, B e C valutano tutte e tre le risposte"]
+    S --> E["Esclusione delle risposte scorrette"]
+    E --> D["Duelli con i margini"]
+    D --> W(["Risposta vincente"])
+    D -.-> L[("logs/votes.jsonl")]
+```
 
 A genera · B genera, verifica A · C genera, verifica A e B, migliora ·
 A verifica B e C, migliora · B verifica C, migliora ·
@@ -19,8 +37,8 @@ C migliora con le critiche di A e B · voto.
 L'ultimo passo di C pareggia i conti: ogni modello migliora la propria risposta
 dopo aver ricevuto le critiche degli altri due.
 
-Un modello viene scaricato solo quando ne serve un altro. Con il voto tra pari sono
-8 caricamenti per richiesta, e 19 chiamate ai modelli. Le richieste sono in coda,
+Un modello viene scaricato solo quando ne serve un altro. Con il voto a punteggi sono
+8 caricamenti per richiesta, e 22 chiamate ai modelli (16 con `peers`). Le richieste sono in coda,
 una alla volta.
 
 Il "reset del contesto" è implicito: ogni passo è una chiamata nuova, senza storia.
@@ -28,10 +46,27 @@ Le risposte altrui sono anonime.
 
 ## Voto
 
-Ogni modello dà un voto da 1 (scarso) a 5 (ottimo) a ciascuna delle altre due risposte,
-una per chiamata. Vince la media più alta, che con tutti i voti presenti equivale alla
-somma. In caso di parità decide `tie_break`. Con `[judge] type = "peers"` ognuno sceglie
-invece la migliore tra le altre due (16 chiamate).
+Ogni modello valuta ognuna delle tre risposte, **compresa la propria**, una per chiamata:
+dice se è corretta e dà un voto da 1 a 5 per criterio.
+
+- Codice: concisione, leggibilità (commenti compresi), coerenza, best practices.
+- Testo: completezza, chiarezza.
+
+Il punteggio va da 0 a 1, a pesi uguali. Una scheda a cui manca una voce non conta.
+
+- Una risposta detta scorretta da almeno due giudici è esclusa (se lo sono tutte, restano tutte).
+- Duelli: il margine è la mediana, tra i giudici, della differenza tra i due punteggi.
+  La differenza annulla la severità del giudice, la mediana limita l'auto-voto.
+- Vince chi non è battuto, fissando i duelli dal margine più ampio; quello che
+  chiuderebbe un ciclo viene scartato. In caso di parità decide `tie_break`.
+
+Con `[judge] type = "peers"` ognuno sceglie invece la migliore tra le altre due.
+
+### Registro
+
+`logs/votes.jsonl` ha una riga per richiesta: modelli e parametri, ogni scheda con il testo
+del giudice, esclusioni, margini, duelli scartati e vincitore. `human_choice` è vuoto: si
+compila a mano quando la scelta non convince. L'`id` è quello della traccia `logs/<id>.json`.
 
 ## Tool
 

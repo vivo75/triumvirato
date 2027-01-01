@@ -14,6 +14,9 @@ import urllib.request
 SHUTDOWN = threading.Event()
 
 
+PHASES = ("generate", "review", "revise", "vote")
+
+
 class BackendError(Exception):
     pass
 
@@ -49,6 +52,10 @@ class Backend:
         self.request_timeout = cfg.get("request_timeout", 3600)
         self.stop_timeout = cfg.get("stop_timeout", 60)
         self.extra_body = cfg.get("extra_body", {})
+        self.phase_body = cfg.get("phase_body", {})
+        unknown = set(self.phase_body) - set(PHASES)
+        if unknown:
+            raise SystemExit(f"{self.name}: fasi sconosciute in phase_body: {sorted(unknown)}")
         self.log_dir = log_dir
         self.proc = None
         self.started = False
@@ -127,7 +134,7 @@ class Backend:
         self.started = False
 
     def chat(self, system, messages, max_tokens, temperature=None,
-             tools=None, call=None, max_rounds=20):
+             tools=None, call=None, max_rounds=20, phase=None):
         """Una conversazione; con i tool, ripete finché il modello non risponde a parole."""
         if self.mode == "cli":
             if tools:
@@ -136,6 +143,8 @@ class Backend:
         body = {"model": self.model, "max_tokens": max_tokens, **self.extra_body}
         if temperature is not None:
             body["temperature"] = temperature
+        # Per ultimo: i parametri della fase prevalgono su tutto.
+        body.update(self.phase_body.get(phase, {}))
         anthropic = self.api == "anthropic"
         headers = {}
         if anthropic:

@@ -8,6 +8,7 @@ import unittest
 import urllib.request
 from http.server import ThreadingHTTPServer
 
+from triumvirato import backends
 from triumvirato.server import App, make_handler
 
 FAKE = os.path.join(os.path.dirname(__file__), "fake_backend.py")
@@ -62,17 +63,17 @@ class PipelineTest(unittest.TestCase):
             "A genera", "B genera", "B verifica A", "C genera", "C verifica A",
             "C verifica B", "C migliora", "A verifica B", "A verifica C", "A migliora",
             "B verifica C", "B migliora", "C migliora"])
-        self.assertEqual(sorted(steps[13:]), ["A vota B", "A vota C", "B vota A",
-                                               "B vota C", "C vota A", "C vota B"])
+        self.assertEqual(sorted(steps[13:]),
+                         [f"{v} vota {c}" for v in "ABC" for c in "ABC"])
         self.assertTrue(steps[13].startswith("C vota"))  # già caricato: nessuno scambio
         self.assertFalse(os.path.exists(self.lock))
 
     def test_every_model_gets_both_critiques(self):
         prompts = {}
         for i, b in enumerate(self.app.backends):
-            def chat(system, messages, *a, _chat=b.chat, _i=i):
+            def chat(system, messages, *a, _chat=b.chat, _i=i, **kw):
                 prompts.setdefault(_i, []).append(messages[-1]["content"])
-                return _chat(system, messages, *a)
+                return _chat(system, messages, *a, **kw)
             b.chat = chat
         self.post("/v1/chat/completions")
         for i, others in enumerate(("BC", "AC", "AB")):
@@ -82,8 +83,35 @@ class PipelineTest(unittest.TestCase):
 
     def test_scores(self):
         self.post("/v1/chat/completions")
-        votes = next(t["votes"] for t in self.trace() if t.get("step") == "punteggi")
-        self.assertEqual(votes, {"A": [3, 3], "B": [5, 5], "C": [3, 3]})
+        with open(os.path.join(self.tmp.name, "votes.jsonl")) as f:
+            [entry] = [json.loads(line) for line in f]
+        self.assertEqual((entry["winner"], entry["criteria"]), ("B", "text"))
+        self.assertEqual(len(entry["ballots"]), 9)
+        self.assertEqual(sum(b["self"] for b in entry["ballots"]), 3)
+        self.assertEqual({b["candidate"]: b["score"] for b in entry["ballots"]},
+                         {"A": 0.5, "B": 1.0, "C": 0.5})
+        self.assertIsNone(entry["human_choice"])
+
+    def test_phase_body(self):
+        sent = []
+        original = backends.http_json
+
+        def spy(url, body=None, *a, **kw):
+            if body:
+                sent.append(body)
+            return original(url, body, *a, **kw)
+
+        for b in self.app.backends:
+            b.extra_body = {"budget": 8}
+            b.phase_body = {"vote": {"budget": 2}}
+        backends.http_json = spy
+        try:
+            self.post("/v1/chat/completions")
+        finally:
+            backends.http_json = original
+        budgets = ["CORRETTA:" in x["messages"][-1]["content"] for x in sent]
+        self.assertEqual([x["budget"] for x in sent], [2 if v else 8 for v in budgets])
+        self.assertEqual(sum(budgets), 9)
 
     def test_peers_voting(self):
         self.app.cfg["judge"] = {"type": "peers"}

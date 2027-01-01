@@ -46,8 +46,11 @@ class H(BaseHTTPRequestHandler):
             blocks = prompt.split('<risposta numero="')[1:]
             n = next((b[0] for b in blocks if "risposta-B" in b), blocks[0][0])
             text = f"VOTO: {n}"
-        elif "PUNTEGGIO:" in prompt:
-            text = f"PUNTEGGIO: {5 if 'risposta-B' in prompt else 3}"
+        elif "CORRETTA:" in prompt:
+            mark = 5 if "risposta-B" in prompt else 3
+            labels = [line.split(":")[0] for line in prompt.splitlines()
+                      if line.endswith("<da 1 a 5>")]
+            text = "CORRETTA: sì\n" + "\n".join(f"{x}: {mark}" for x in labels)
         elif "Devi verificare" in prompt:
             text = f"critica-{name}"
         elif "Migliora la tua risposta" in prompt:

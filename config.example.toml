@@ -4,6 +4,7 @@ review_max_tokens = 2048
 vote_max_tokens = 2048        # ampio: i modelli "thinking" ragionano prima del voto
 unload_after_request = true   # libera la memoria tra una richiesta e l'altra
 save_traces = true            # logs/<id>.json: ogni passo (contiene i prompt!)
+save_votes = true             # logs/votes.jsonl: voti e scelte (cita le risposte)
 tie_break = ["A", "B", "C"]   # in caso di parità vince il primo: metti il più forte
 
 # L'ordine delle sezioni definisce A, B, C.
@@ -21,6 +22,10 @@ base_url = "http://127.0.0.1:8802"
 health_path = "/v1/models"
 model = "nome-atteso-dal-server"
 # extra_body = { chat_template_kwargs = { enable_thinking = true } }
+# Parametri solo per una fase (generate, review, revise, vote); prevalgono su extra_body,
+# max_tokens e temperature. Solo mode = "server":
+# phase_body.generate = { dry_multiplier = 0.8 }
+# phase_body.vote = { reasoning_budget_tokens = 2048 }
 
 [[model]]
 name = "C"
@@ -28,11 +33,12 @@ mode = "cli"                  # esecuzione diretta, ricarica il modello a ogni p
 command = ["terzo-programma", "--prompt-file", "{prompt_file}"]
 # senza {prompt_file} il prompt arriva su stdin; stdout deve contenere solo la risposta
 
-# Voto: nessuno vota se stesso.
-# "scores" (default): voto da 1 a 5 a ogni risposta altrui, vince la media più alta.
-# "peers": ognuno sceglie la migliore tra le altre due.
+# Voto
+# "scores" (default): ogni modello valuta ogni risposta, compresa la propria, per criteri.
+# "peers": ognuno sceglie la migliore tra le altre due (senza auto-voto).
 [judge]
 type = "scores"
+criteria = "auto"   # "code", "text" o "auto": code con [tools] o con blocchi ``` nelle risposte
 
 # Un quarto LLM piccolo come giudice (stesse chiavi di [[model]]):
 # type = "llm"
