@@ -15,16 +15,18 @@ deve ricevere richieste durante la prova: porte e GPU sono le stesse.
 
 | Compito | Dove si sbaglia di solito |
 |---|---|
+| `atoms` | `=…*` per componenti, suffissi di versione, default delle USE |
+| `requse` | riduzione della parte violata, condizionali dentro `\|\|`, ricerca delle modifiche |
+| `solve` | tornare indietro sulle scelte senza esplodere nei tempi, blocchi, slot |
+| `mergeprio` | cicli da spezzare per priorità, ordine tra componenti, 50000 nodi |
+| `preserved` | necessità transitiva, cicli di sole librerie vecchie, ABI |
 | `depreduce` | gruppi `\|\|` annidati o svuotati, annidamento profondo |
-| `glob` | `**`, file nascosti, classi, tempo con molti `*` |
 | `cron` | OR tra giorno del mese e della settimana, anni bisestili |
-| `expr` | `-2**2`, divisione verso zero, 5000 parentesi |
-| `intervals` | estremi aperti e chiusi, interi enormi |
-| `lru` | scadenze ed espulsione insieme, prestazioni |
+| `intervals` | estremi aperti e chiusi, spazi multipli, interi enormi |
 | `shellsplit` | virgolette, divisione delle espansioni, commenti |
 | `semver` | prerelease negli intervalli |
-| `editscript` | minimo vero su liste lunghe |
-| `mergeorder` | cicli, ordine tra gruppi, 50000 nodi |
+
+I primi cinque vengono dai problemi di portuale (gestione dei pacchetti Gentoo).
 
 ## Lettura dei punteggi
 

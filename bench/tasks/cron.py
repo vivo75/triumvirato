@@ -4,9 +4,10 @@ import re
 FUNC = "next_run"
 PROMPT = """Scrivi `next_run(expr: str, after: str) -> str`: il primo istante strettamente successivo
 ad `after` (formato "YYYY-MM-DDTHH:MM", anni dal 2000 al 2090) che soddisfa l'espressione cron
-`expr`, nello stesso formato.
+`expr`, nello stesso formato. I limiti sugli anni riguardano `after`: il risultato può cadere anche
+dopo il 2090.
 
-`expr` ha cinque campi separati da spazi: minuto (0-59), ora (0-23), giorno del mese (1-31),
+`expr` ha cinque campi separati da uno o più spazi: minuto (0-59), ora (0-23), giorno del mese (1-31),
 mese (1-12), giorno della settimana (0-7, dove 0 e 7 sono domenica). Ogni campo è una lista
 separata da virgole di elementi: `*`, `a`, `a-b`, `*/n`, `a-b/n` (a, a+n, ... fino a b).
 Regola dei giorni: se né il campo giorno del mese né quello della settimana iniziano con "*", un
@@ -57,6 +58,7 @@ def reference(expr, after):
 
 
 EXAMPLES = [
+    (("0  12 * * *", "2027-01-01T00:00"), "2027-01-01T12:00"),
     (("* * * * *", "2026-12-31T23:59"), "2027-01-01T00:00"),
     (("0 0 29 2 *", "2027-01-01T00:00"), "2028-02-29T00:00"),
     (("0 0 13 * 5", "2027-01-01T00:00"), "2027-01-08T00:00"),
