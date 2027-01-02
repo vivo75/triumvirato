@@ -40,6 +40,10 @@ inattività. In entrambi i casi se ne carica uno solo alla volta.
 
 ## Sequenza
 
+`sequence` nel config sceglie tra due schemi. Il voto finale è lo stesso.
+
+### `cascade` (default)
+
 ```mermaid
 flowchart TD
     R(["Richiesta"]) --> G1["A genera"]
@@ -61,6 +65,14 @@ C migliora con le critiche di A e B · voto.
 
 L'ultimo passo di C pareggia i conti: ogni modello migliora la propria risposta
 dopo aver ricevuto le critiche degli altri due.
+
+### `rounds`
+
+A, B e C generano · ognuno verifica le risposte degli altri due · ognuno migliora, vedendo i
+due originali e le due critiche ricevute · voto.
+
+Nessuno vede il miglioramento di un altro, quindi i tre sono alla pari. Sono 12 chiamate prima
+del voto invece di 13. I caricamenti sono 7 prima del voto invece di 6.
 
 Durante la sequenza un modello viene scaricato solo quando ne serve un altro. Con il voto a punteggi sono
 8 caricamenti per richiesta, e 22 chiamate ai modelli (16 con `peers`). Le richieste sono in coda,

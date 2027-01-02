@@ -68,6 +68,35 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(steps[13].startswith("C vota"))  # già caricato: nessuno scambio
         self.assertFalse(os.path.exists(self.lock))
 
+    def test_rounds(self):
+        self.app.cfg["sequence"] = "rounds"
+        prompts = {}
+        for i, b in enumerate(self.app.backends):
+            def chat(system, messages, *a, _chat=b.chat, _i=i, **kw):
+                prompts.setdefault(_i, []).append(messages[-1]["content"])
+                return _chat(system, messages, *a, **kw)
+            b.chat = chat
+        r = json.loads(self.post("/v1/chat/completions"))
+        # Con i tool (test_tools) dopo il testo c'è il diff.
+        self.assertTrue(r["choices"][0]["message"]["content"].startswith("risposta-B migliorata"))
+        steps = [f"{t['model']} {t['step']}" for t in self.trace() if "output" in t]
+        self.assertEqual(steps[:12], [
+            "A genera", "B genera", "C genera", "C verifica A", "C verifica B",
+            "A verifica B", "A verifica C", "B verifica A", "B verifica C",
+            "B migliora", "C migliora", "A migliora"])
+        self.assertTrue(steps[12].startswith("A vota"))
+        for i, others in enumerate(("BC", "AC", "AB")):
+            [prompt] = [p for p in prompts[i] if "Improve your answer" in p]
+            for o in others:
+                self.assertIn(f"risposta-{o}", prompt)
+                self.assertIn(f"critica-{o}", prompt)
+            # Solo originali: nessun miglioramento altrui.
+            self.assertNotIn("migliorata", prompt)
+
+    def test_unknown_sequence(self):
+        with self.assertRaises(SystemExit):
+            App({"model": [{"name": n} for n in "ABC"], "sequence": "giri"})
+
     def test_every_model_gets_both_critiques(self):
         prompts = {}
         for i, b in enumerate(self.app.backends):

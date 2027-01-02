@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import solo
 from .backends import SHUTDOWN, Backend, BackendError, Pool, http_json
-from .pipeline import Run
+from .pipeline import SEQUENCES, Run
 from .solo import BadRequest
 from .tools import Sandbox
 
@@ -71,6 +71,8 @@ class App:
             if any(m.get("mode") == "cli" for m in models):
                 raise SystemExit('con [tools] i tre modelli devono avere mode = "server"')
         self.backends = [Backend(m, log_dir) for m in models]
+        if cfg.get("sequence", "cascade") not in SEQUENCES:
+            raise SystemExit(f"sequence deve essere una tra: {', '.join(SEQUENCES)}")
         judge = cfg.get("judge", {})
         if judge.get("criteria", "auto") not in ("auto", "code", "text"):
             raise SystemExit('[judge] criteria deve essere "auto", "code" o "text"')
@@ -195,6 +197,7 @@ class App:
                         "phase_body": b.phase_body} for b in self.backends],
             "config": {k: self.cfg[k] for k in keys if k in self.cfg},
             "temperature": run.temperature,
+            "sequence": self.cfg.get("sequence", "cascade"),
             **run.record,
             "human_choice": None,   # da compilare a mano se la scelta non convince
         }

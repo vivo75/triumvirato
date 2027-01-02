@@ -12,6 +12,8 @@ from .tools import NOTE, SPECS, ToolError, clip
 
 log = logging.getLogger("triumvirato")
 
+SEQUENCES = ("cascade", "rounds")
+
 REVIEW = """You are checking another assistant's answer.
 
 <request>
@@ -173,11 +175,13 @@ class Run:
         if text:
             self.reviews.setdefault(author, {})[reviewer] = text
 
-    def revise(self, i, seen):
+    def revise(self, i, seen, shown=None):
+        """Migliora la risposta di i mostrando quelle di seen; shown ne fissa il testo."""
         if i not in self.answers:
             return
-        others = "".join(f"\n<other_answer>\n{self.solution(j)}\n</other_answer>\n"
-                         for j in seen if j in self.answers)
+        others = "".join(
+            f"\n<other_answer>\n{shown[j] if shown else self.solution(j)}\n</other_answer>\n"
+            for j in seen if j in self.answers)
         critiques = "".join(f"\n<critique_of_your_answer>\n{c}\n</critique_of_your_answer>\n"
                             for c in self.reviews.get(i, {}).values())
         if not others and not critiques:
@@ -312,7 +316,8 @@ class Run:
         self.record["votes"] = {self.backends[j].name: v for j, v in received.items()}
         return min(ids, key=lambda j: (-received[j], order(j)))
 
-    def execute(self):
+    def cascade(self):
+        """Ognuno migliora a turno: chi viene dopo parte dalle versioni già migliorate."""
         A, B, C = 0, 1, 2
         self.generate(A)
         self.generate(B)
@@ -328,6 +333,23 @@ class Run:
         self.revise(B, [C])
         # C è l'unico ad aver migliorato prima di ricevere critiche: ora le ha.
         self.revise(C, [A, B])
+
+    def rounds(self):
+        """Tutti generano, tutti verificano gli originali, tutti migliorano alla pari."""
+        A, B, C = 0, 1, 2
+        for i in (A, B, C):
+            self.generate(i)
+        # L'ordine segue il modello già caricato, per scambiarlo il meno possibile.
+        for reviewer, authors in ((C, (A, B)), (A, (B, C)), (B, (A, C))):
+            for author in authors:
+                self.review(reviewer, author)
+        # Fissate adesso: nessuno deve vedere il miglioramento di un altro.
+        originals = {j: self.solution(j) for j in self.answers}
+        for i in (B, C, A):
+            self.revise(i, [j for j in (A, B, C) if j != i], originals)
+
+    def execute(self):
+        getattr(self, self.cfg.get("sequence", "cascade"))()
         if not self.answers:
             errors = "; ".join(t["error"] for t in self.trace if "error" in t)
             raise BackendError(f"nessun modello ha prodotto una risposta: {errors}")

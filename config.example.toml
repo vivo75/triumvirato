@@ -6,6 +6,7 @@ unload_after_request = true   # libera la memoria tra una richiesta e l'altra
 unload_delay = 3600           # ...dopo tanti secondi senza richieste (0 = subito)
 save_traces = true            # logs/<id>.json: ogni passo (contiene i prompt!)
 save_votes = true             # logs/votes.jsonl: voti e scelte (cita le risposte)
+sequence = "cascade"           # oppure "rounds": tutti verificano prima che qualcuno migliori
 tie_break = ["A", "B", "C"]   # in caso di parità vince il primo: metti il più forte
 
 # L'ordine delle sezioni definisce A, B, C.
