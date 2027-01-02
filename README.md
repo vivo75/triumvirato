@@ -40,7 +40,23 @@ inattività. In entrambi i casi se ne carica uno solo alla volta.
 
 ## Sequenza
 
-`sequence` nel config sceglie tra due schemi. Il voto finale è lo stesso.
+`sequence` nel config sceglie tra due schemi. A, B e C sono i tre `[[model]]` nell'ordine del
+file; il voto finale è lo stesso.
+
+```toml
+sequence = "rounds"   # oppure "cascade", il default
+```
+
+| | `cascade` | `rounds` |
+|---|---|---|
+| Schema | a turno: chi viene dopo parte dalle versioni già migliorate | a giri: tutti fanno lo stesso passo sugli stessi testi |
+| Posizione dei tre modelli | diversa: l'ordine nel config conta | alla pari |
+| Chiamate prima del voto | 13 | 12 |
+| Caricamenti prima del voto | 6 | 7 |
+| Totale per richiesta, voto a punteggi | 22 chiamate, 8 caricamenti | 21 chiamate, 9 caricamenti |
+| Totale per richiesta, `peers` | 16 chiamate | 15 chiamate |
+
+I totali non contano il giudice esterno, né i giri di tool dentro un passo.
 
 ### `cascade` (default)
 
@@ -59,24 +75,47 @@ flowchart TD
     D -.-> L[("logs/votes.jsonl")]
 ```
 
-A genera · B genera, verifica A · C genera, verifica A e B, migliora ·
-A verifica B e C, migliora · B verifica C, migliora ·
-C migliora con le critiche di A e B · voto.
-
 L'ultimo passo di C pareggia i conti: ogni modello migliora la propria risposta
 dopo aver ricevuto le critiche degli altri due.
 
 ### `rounds`
 
-A, B e C generano · ognuno verifica le risposte degli altri due · ognuno migliora, vedendo i
-due originali e le due critiche ricevute · voto.
+```mermaid
+flowchart TD
+    R(["Richiesta"])
+    subgraph g1 ["1. Tutti generano"]
+        GA["A genera"]
+        GB["B genera"]
+        GC["C genera"]
+    end
+    subgraph g2 ["2. Ognuno verifica gli originali degli altri due"]
+        VA["A verifica B e C"]
+        VB["B verifica A e C"]
+        VC["C verifica A e B"]
+    end
+    subgraph g3 ["3. Ognuno migliora la propria risposta"]
+        MA["A migliora"]
+        MB["B migliora"]
+        MC["C migliora"]
+    end
+    R --> g1 --> g2 --> g3
+    g3 --> S["Voto: A, B e C valutano tutte e tre le risposte"]
+    S --> E["Esclusione delle risposte scorrette"]
+    E --> D["Duelli con i margini"]
+    D --> W(["Risposta vincente"])
+    D -.-> L[("logs/votes.jsonl")]
+```
 
-Nessuno vede il miglioramento di un altro, quindi i tre sono alla pari. Sono 12 chiamate prima
-del voto invece di 13. I caricamenti sono 7 prima del voto invece di 6.
+Chi migliora vede la propria risposta, i due originali degli altri e le due critiche
+ricevute. Nessuno vede il miglioramento di un altro.
 
-Durante la sequenza un modello viene scaricato solo quando ne serve un altro. Con il voto a punteggi sono
-8 caricamenti per richiesta, e 22 chiamate ai modelli (16 con `peers`). Le richieste sono in coda,
-una alla volta.
+Il grafico mostra le fasi, non l'ordine delle chiamate: i modelli girano uno alla volta e
+l'ordine dentro ogni fase è scelto per caricarli il meno possibile.
+
+### In entrambe
+
+Durante la sequenza un modello viene scaricato solo quando ne serve un altro. Le richieste
+sono in coda, una alla volta.
 
 Il "reset del contesto" è implicito: ogni passo è una chiamata nuova, senza storia.
 Le risposte altrui sono anonime.
@@ -85,7 +124,9 @@ Le risposte altrui sono anonime.
 
 Ogni modello valuta ognuna delle tre risposte, **compresa la propria**, una per chiamata:
 dice se è corretta e dà un voto da 1 a 20 per criterio
-(`[judge] scale`). Il prompt descrive le fasce di\nvoto e chiede di nominare il difetto dietro ogni punto tolto; nel registro `uniform` segnala\nle schede con lo stesso voto a tutti i criteri.
+(`[judge] scale`). Il prompt descrive le fasce di
+voto e chiede di nominare il difetto dietro ogni punto tolto; nel registro `uniform` segnala
+le schede con lo stesso voto a tutti i criteri.
 
 - Codice: concisione, leggibilità (commenti compresi), coerenza, best practices.
 - Testo: completezza, chiarezza.
@@ -96,7 +137,8 @@ Il punteggio va da 0 a 1, a pesi uguali. Una scheda a cui manca una voce non con
 - Duelli: il margine è la mediana, tra i giudici, della differenza tra i due punteggi.
   La differenza annulla la severità del giudice, la mediana limita l'auto-voto.
 - Vince chi non è battuto, fissando i duelli dal margine più ampio; quello che
-  chiuderebbe un ciclo viene scartato. Un duello con margine sotto `tie_margin` (0,02) è pari. In caso di parità decide il giudice esterno, se ha\n  valutato tutte le risposte, altrimenti `tie_break`.
+  chiuderebbe un ciclo viene scartato. Un duello con margine sotto `tie_margin` (0,02) è pari. In caso di parità decide il giudice esterno, se ha
+  valutato tutte le risposte, altrimenti `tie_break`.
 
 Con `[judge] type = "peers"` ognuno sceglie invece la migliore tra le altre due.
 
