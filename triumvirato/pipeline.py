@@ -338,6 +338,14 @@ class Run:
         log.info("vincitore: %s", self.backends[winner].name)
         return self.deliver(winner)
 
+    def solo(self, i):
+        """Un solo modello: una generazione, senza revisioni né voto."""
+        self.generate(i)
+        if i not in self.answers:
+            errors = "; ".join(t["error"] for t in self.trace if "error" in t)
+            raise BackendError(f"nessuna risposta: {errors}")
+        return self.deliver(i)
+
     def deliver(self, winner):
         text, diff = self.answers[winner], self.diffs.get(winner)
         if not diff:

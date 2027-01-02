@@ -13,6 +13,31 @@ Come servizio utente: `systemctl --user enable --now "$PWD/contrib/triumvirato.s
 - `TRIUMVIRATO_API_KEY` attiva l'autenticazione (necessaria se si usa `--host` non locale).
 - Test: `python -m unittest discover -s tests`
 
+## Scelta del modello
+
+Il campo `model` della richiesta decide chi risponde; `GET /v1/models` elenca i nomi.
+
+| `model` | Comportamento |
+|---|---|
+| il `name` di uno dei tre `[[model]]` | risponde solo quel modello, senza revisioni né voto |
+| `triumvirato` o qualsiasi altro nome | la sequenza completa |
+
+Un modello da solo usa i tool interni di `[tools]`, come nella sequenza. Se invece la richiesta
+offre **tool del client** (o la storia contiene chiamate e risultati), viene inoltrata al modello:
+i tool li esegue il client, triumvirato fa da intermediario e non usa la sandbox.
+
+- Richieste Anthropic verso un modello con `api = "openai"` vengono convertite; il contrario
+  non è supportato (un modello `anthropic` accetta solo `/v1/messages`).
+- `extra_body` e `phase_body.generate` valgono anche per le richieste inoltrate.
+
+## Memoria
+
+Con `unload_after_request = true` (default) il modello rimasto caricato viene scaricato dopo
+`unload_delay` secondi senza richieste (default 3600; 0 = subito). Così un agente, che manda una
+richiesta per ogni giro di tool, non lo ricarica ogni volta e conserva la cache del prompt.
+Fino ad allora il modello occupa memoria e porta. Con `false` non viene mai scaricato per
+inattività. In entrambi i casi se ne carica uno solo alla volta.
+
 ## Sequenza
 
 ```mermaid
@@ -37,7 +62,7 @@ C migliora con le critiche di A e B · voto.
 L'ultimo passo di C pareggia i conti: ogni modello migliora la propria risposta
 dopo aver ricevuto le critiche degli altri due.
 
-Un modello viene scaricato solo quando ne serve un altro. Con il voto a punteggi sono
+Durante la sequenza un modello viene scaricato solo quando ne serve un altro. Con il voto a punteggi sono
 8 caricamenti per richiesta, e 22 chiamate ai modelli (16 con `peers`). Le richieste sono in coda,
 una alla volta.
 
@@ -93,7 +118,9 @@ Con la sezione `[tools]` i modelli lavorano su un progetto con `shell` e `write_
 
 ## Limiti
 
-- Solo testo: niente immagini. I tool inviati dal **client** vengono rifiutati.
+- Solo testo: niente immagini. Nella sequenza completa i tool inviati dal **client** vengono
+  rifiutati: funzionano solo con un modello da solo.
 - In streaming arrivano keepalive durante il lavoro e il testo tutto insieme alla fine.
-- `usage` è sempre 0.
+- `usage` è 0, tranne che nelle richieste inoltrate.
+- Non c'è `/v1/messages/count_tokens`.
 - Il client deve tollerare richieste di molti minuti.

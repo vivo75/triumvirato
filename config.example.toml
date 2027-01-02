@@ -3,6 +3,7 @@ max_tokens = 4096             # se il client non lo indica
 review_max_tokens = 2048
 vote_max_tokens = 2048        # ampio: i modelli "thinking" ragionano prima del voto
 unload_after_request = true   # libera la memoria tra una richiesta e l'altra
+unload_delay = 3600           # ...dopo tanti secondi senza richieste (0 = subito)
 save_traces = true            # logs/<id>.json: ogni passo (contiene i prompt!)
 save_votes = true             # logs/votes.jsonl: voti e scelte (cita le risposte)
 tie_break = ["A", "B", "C"]   # in caso di parità vince il primo: metti il più forte

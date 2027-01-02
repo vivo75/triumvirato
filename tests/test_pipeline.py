@@ -31,7 +31,7 @@ class PipelineTest(unittest.TestCase):
                            "base_url": f"http://127.0.0.1:{port}",
                            "command": [sys.executable, FAKE, name, str(port), lock]})
         self.lock = lock
-        self.app = App({"model": models, "log_dir": self.tmp.name})
+        self.app = App({"model": models, "log_dir": self.tmp.name, "unload_delay": 0})
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.app))
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
